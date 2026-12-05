@@ -401,14 +401,20 @@ export const BeneficiariesView = ({
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onOpenToken(b)}
-                            className="font-mono font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 hover:bg-teal-100 transition cursor-pointer"
-                            title="Print Token Card"
-                          >
-                            {b.tokenNumber}
-                          </button>
+                          {isApproved && b.tokenNumber && b.tokenNumber !== 'PENDING' ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenToken(b)}
+                              className="font-mono font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 hover:bg-teal-100 transition cursor-pointer"
+                              title="Print Token Card"
+                            >
+                              {b.tokenNumber}
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                              {b.approvalStatus === 'rejected' ? 'No Token' : 'Pending Token'}
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
                           {b.familyId}
@@ -505,15 +511,17 @@ export const BeneficiariesView = ({
                             </>
                           )}
 
-                          {/* Token Print */}
-                          <button
-                            type="button"
-                            onClick={() => onOpenToken(b)}
-                            className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition cursor-pointer"
-                            title="Print Relief Token Slip"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
+                          {/* Token Print (Only for Approved families) */}
+                          {isApproved && b.tokenNumber && b.tokenNumber !== 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenToken(b)}
+                              className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition cursor-pointer"
+                              title="Print Relief Token Slip"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                          )}
 
                           {/* Distribute Aid button (Only for Approved families) */}
                           {permissions.canDistributeAid && isApproved && (

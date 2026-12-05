@@ -63,6 +63,13 @@ export const BeneficiaryTokenModal = ({ isOpen, onClose, beneficiary }) => {
 
   if (!isOpen || !beneficiary) return null;
 
+  const isApproved =
+    beneficiary.approvalStatus === 'approved' ||
+    (!beneficiary.approvalStatus && beneficiary.status !== 'Pending Approval');
+  if (!isApproved || !beneficiary.tokenNumber || beneficiary.tokenNumber === 'PENDING') {
+    return null;
+  }
+
   const currentCamp = campaigns.find(c => c.id === selectedCampaign) || campaigns[0];
 
   const canEditToken = Boolean(

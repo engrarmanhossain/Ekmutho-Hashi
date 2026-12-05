@@ -13,12 +13,17 @@ export const FamilyDetailsModal = ({
 }) => {
   if (!isOpen || !beneficiary) return null;
 
+  const isApproved =
+    beneficiary.approvalStatus === 'approved' ||
+    (!beneficiary.approvalStatus && beneficiary.status !== 'Pending Approval');
+  const hasToken = isApproved && beneficiary.tokenNumber && beneficiary.tokenNumber !== 'PENDING';
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={beneficiary.headName}
-      subtitle={`Family ID: ${beneficiary.familyId} • Token: ${beneficiary.tokenNumber}`}
+      subtitle={`Family ID: ${beneficiary.familyId}${hasToken ? ` • Token: ${beneficiary.tokenNumber}` : ' • Pending Admin Approval'}`}
       maxWidth="max-w-2xl"
     >
       <div className="space-y-5">
@@ -28,30 +33,34 @@ export const FamilyDetailsModal = ({
             <StatusBadge status={beneficiary.status} />
             <PriorityBadge priority={beneficiary.priorityCategory} />
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenToken(beneficiary);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Token Slip</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenDistribute(beneficiary.id);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-xs transition"
-            >
-              <Gift className="w-3.5 h-3.5" />
-              <span>Distribute Aid</span>
-            </button>
-          </div>
+          {isApproved && (
+            <div className="flex items-center gap-2">
+              {hasToken && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenToken(beneficiary);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Token Slip</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenDistribute(beneficiary.id);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-xs transition"
+              >
+                <Gift className="w-3.5 h-3.5" />
+                <span>Distribute Aid</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Profile Details Grid */}

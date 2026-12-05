@@ -1397,6 +1397,14 @@ export const CharityProvider = ({ children }) => {
     addToast('Donation record removed.', 'info');
   };
 
+  const getNextTokenNumber = (list) => {
+    const maxNum = list.reduce((max, b) => {
+      const match = b.tokenNumber && b.tokenNumber.match(/^TKN-(\d+)$/i);
+      return match ? Math.max(max, parseInt(match[1], 10)) : max;
+    }, 0);
+    return `TKN-${String(maxNum + 1).padStart(3, '0')}`;
+  };
+
   // Action: Add Beneficiary
   const addBeneficiary = async (data) => {
     const nextFamNum = String(beneficiaries.length + 1).padStart(3, '0');
@@ -1406,7 +1414,7 @@ export const CharityProvider = ({ children }) => {
       ...data,
       id: `BEN-${Date.now().toString().slice(-4)}`,
       familyId: `EH-FAM-${nextFamNum}`,
-      tokenNumber: `TKN-${nextFamNum}`,
+      tokenNumber: isApprovedByAdmin ? getNextTokenNumber(beneficiaries) : 'PENDING',
       status: data.status || (isApprovedByAdmin ? 'Token Given' : 'Pending Approval'),
       approvalStatus: isApprovedByAdmin ? 'approved' : (data.approvalStatus || 'pending'),
       approvedBy: isApprovedByAdmin ? (orgSettings?.president ? `${orgSettings.president} (Admin, President & CEO)` : 'Engr. Arman Hossain (Admin, President & CEO)') : null,
@@ -1438,8 +1446,14 @@ export const CharityProvider = ({ children }) => {
     const target = beneficiaries.find(b => b.id === beneficiaryId);
     if (!target) return;
 
+    const assignedToken =
+      !target.tokenNumber || target.tokenNumber === 'PENDING'
+        ? getNextTokenNumber(beneficiaries)
+        : target.tokenNumber;
+
     const approvedRecord = {
       ...target,
+      tokenNumber: assignedToken,
       approvalStatus: 'approved',
       status: target.status === 'Pending Approval' ? 'Token Given' : target.status,
       approvedBy: orgSettings?.president ? `${orgSettings.president} (Admin, President & CEO)` : 'Engr. Arman Hossain (Admin, President & CEO)',
@@ -1457,7 +1471,7 @@ export const CharityProvider = ({ children }) => {
       }
     }
 
-    addToast(`Family ${target.headName} approved! Token ${target.tokenNumber} authorized.`, 'success');
+    addToast(`Family ${target.headName} approved! Token ${assignedToken} authorized.`, 'success');
   };
 
   const rejectBeneficiary = async (beneficiaryId, reason = '') => {
