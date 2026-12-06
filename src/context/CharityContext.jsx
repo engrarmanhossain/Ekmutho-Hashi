@@ -362,6 +362,36 @@ export const CharityProvider = ({ children }) => {
     avatar_url: s.avatarUrl || null
   });
 
+  const mapDbOrgSettings = (r) => ({
+    name: r.name || initialOrgSettings.name,
+    banglaName: r.bangla_name || initialOrgSettings.banglaName,
+    slogan: r.slogan || initialOrgSettings.slogan,
+    logoUrl: r.logo_url || initialOrgSettings.logoUrl,
+    president: r.president || initialOrgSettings.president,
+    treasurer: r.treasurer || initialOrgSettings.treasurer,
+    contactPhone: r.contact_phone || initialOrgSettings.contactPhone,
+    contactEmail: r.contact_email || initialOrgSettings.contactEmail,
+    officeAddress: r.office_address || initialOrgSettings.officeAddress
+  });
+
+  const mapAppOrgSettingsToDb = (o) => ({
+    id: 'default',
+    name: o.name || null,
+    bangla_name: o.banglaName || null,
+    slogan: o.slogan || null,
+    logo_url: o.logoUrl || null,
+    president: o.president || null,
+    treasurer: o.treasurer || null,
+    contact_phone: o.contactPhone || null,
+    contact_email: o.contactEmail || null,
+    office_address: o.officeAddress || null,
+    updated_at: new Date().toISOString()
+  });
+
+  const setIfChanged = (setter, nextValue) => {
+    setter(prev => (JSON.stringify(prev) === JSON.stringify(nextValue) ? prev : nextValue));
+  };
+
   // Pull data from Supabase Cloud (with optional silent background sync)
   const pullFromSupabase = useCallback(async (silent = false) => {
     const supabase = getSupabaseClient();
@@ -376,7 +406,8 @@ export const CharityProvider = ({ children }) => {
         { data: invData },
         { data: pkgData },
         { data: expData },
-        { data: staffData }
+        { data: staffData },
+        { data: orgData }
       ] = await Promise.all([
         supabase.from('campaigns').select('*').order('created_at', { ascending: false }),
         supabase.from('donors').select('*').order('created_at', { ascending: false }),
@@ -384,16 +415,24 @@ export const CharityProvider = ({ children }) => {
         supabase.from('inventory').select('*').order('created_at', { ascending: false }),
         supabase.from('packages').select('*').order('created_at', { ascending: false }),
         supabase.from('expenses').select('*').order('created_at', { ascending: false }),
-        supabase.from('staff_members').select('*').order('created_at', { ascending: false })
+        supabase.from('staff_members').select('*').order('created_at', { ascending: false }),
+        supabase.from('org_settings').select('*').eq('id', 'default').maybeSingle()
       ]);
 
-      if (campData) setCampaigns(campData.map(mapDbCampaign));
-      if (donorData) setDonors(donorData.map(mapDbDonor));
-      if (benData) setBeneficiaries(benData.map(mapDbBeneficiary));
-      if (invData) setInventory(invData.map(mapDbInventory));
-      if (pkgData) setPackages(pkgData.map(mapDbPackage));
-      if (expData) setExpenses(expData.map(mapDbExpense));
-      if (staffData && staffData.length > 0) setStaff(staffData.map(mapDbStaff));
+      if (campData) setIfChanged(setCampaigns, campData.map(mapDbCampaign));
+      if (donorData) setIfChanged(setDonors, donorData.map(mapDbDonor));
+      if (benData) setIfChanged(setBeneficiaries, benData.map(mapDbBeneficiary));
+      if (invData) setIfChanged(setInventory, invData.map(mapDbInventory));
+      if (pkgData) setIfChanged(setPackages, pkgData.map(mapDbPackage));
+      if (expData) setIfChanged(setExpenses, expData.map(mapDbExpense));
+      if (staffData && staffData.length > 0) setIfChanged(setStaff, staffData.map(mapDbStaff));
+      if (orgData) {
+        const mappedOrg = mapDbOrgSettings(orgData);
+        setOrgSettings(prev => {
+          const merged = { ...prev, ...mappedOrg };
+          return JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged;
+        });
+      }
 
       if (!silent) {
         addToast('Data synced from Supabase cloud!', 'success');
@@ -448,6 +487,7 @@ export const CharityProvider = ({ children }) => {
       await pushTable('Beneficiaries', beneficiaries, mapAppBeneficiaryToDb, 'beneficiaries');
       await pushTable('Expenses', expenses, mapAppExpenseToDb, 'expenses');
       await pushTable('Staff', staff, mapAppStaffToDb, 'staff_members');
+      await pushTable('Org Settings', [orgSettings], mapAppOrgSettingsToDb, 'org_settings');
 
       if (errors.length === 0) {
         addToast(`All ${uploadedCount} local records successfully uploaded to Supabase cloud!`, 'success');
@@ -608,6 +648,12 @@ export const CharityProvider = ({ children }) => {
           setStaff(prev => prev.map(s => s.id === item.id ? item : s));
         } else if (payload.eventType === 'DELETE') {
           setStaff(prev => prev.filter(s => s.id !== payload.old.id));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'org_settings' }, (payload) => {
+        if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+          const mappedOrg = mapDbOrgSettings(payload.new);
+          setOrgSettings(prev => ({ ...prev, ...mappedOrg }));
         }
       })
       .subscribe((status) => {
@@ -1061,16 +1107,37 @@ export const CharityProvider = ({ children }) => {
     addToast(`Removed ${target.fullName} from staff roster.`, 'info');
   };
 
-  const updateOrgSettings = (newSettings) => {
-    setOrgSettings(prev => ({
-      ...prev,
+  const updateOrgSettings = async (newSettings) => {
+    const merged = {
+      ...orgSettings,
       ...newSettings
-    }));
+    };
+    setOrgSettings(merged);
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        await supabase.from('org_settings').upsert(mapAppOrgSettingsToDb(merged));
+      } catch (err) {
+        console.error('Cloud org_settings update error:', err);
+      }
+    }
+
     addToast('Organization profile & branding updated successfully!', 'success');
   };
 
-  const resetOrgSettings = () => {
+  const resetOrgSettings = async () => {
     setOrgSettings(initialOrgSettings);
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        await supabase.from('org_settings').upsert(mapAppOrgSettingsToDb(initialOrgSettings));
+      } catch (err) {
+        console.error('Cloud org_settings reset error:', err);
+      }
+    }
+
     addToast('Reset organization profile to defaults.', 'info');
   };
 
@@ -1830,7 +1897,7 @@ export const CharityProvider = ({ children }) => {
     return false;
   };
 
-  const resetToSampleData = () => {
+  const resetToSampleData = async () => {
     setCampaigns(initialCampaigns);
     setDonors(initialDonors);
     setBeneficiaries(initialBeneficiaries);
@@ -1839,23 +1906,56 @@ export const CharityProvider = ({ children }) => {
     setExpenses(initialExpenses);
     setSelectedCampaign('all');
 
-    // Retain logged-in session, staff accounts, and org settings
+    // Retain logged-in session, staff accounts, org settings, and cloud config
     const activeUser = localStorage.getItem('ekmutho_active_user');
     const savedStaff = localStorage.getItem('ekmutho_staff');
     const savedOrg = localStorage.getItem('ekmutho_org_settings');
     const remEmail = localStorage.getItem('ekmutho_remembered_email');
     const remPref = localStorage.getItem('ekmutho_remember_me');
+    const sbUrl = localStorage.getItem('ekmutho_supabase_url');
+    const sbKey = localStorage.getItem('ekmutho_supabase_anon_key');
+    const sbDisc = localStorage.getItem('ekmutho_supabase_disconnected');
     localStorage.clear();
     if (activeUser) localStorage.setItem('ekmutho_active_user', activeUser);
     if (savedStaff) localStorage.setItem('ekmutho_staff', savedStaff);
     if (savedOrg) localStorage.setItem('ekmutho_org_settings', savedOrg);
     if (remEmail) localStorage.setItem('ekmutho_remembered_email', remEmail);
     if (remPref) localStorage.setItem('ekmutho_remember_me', remPref);
+    if (sbUrl) localStorage.setItem('ekmutho_supabase_url', sbUrl);
+    if (sbKey) localStorage.setItem('ekmutho_supabase_anon_key', sbKey);
+    if (sbDisc) localStorage.setItem('ekmutho_supabase_disconnected', sbDisc);
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        await Promise.all([
+          supabase.from('campaigns').delete().neq('id', '__none__'),
+          supabase.from('donors').delete().neq('id', '__none__'),
+          supabase.from('beneficiaries').delete().neq('id', '__none__'),
+          supabase.from('inventory').delete().neq('id', '__none__'),
+          supabase.from('packages').delete().neq('id', '__none__'),
+          supabase.from('expenses').delete().neq('id', '__none__')
+        ]);
+        await Promise.all([
+          supabase.from('campaigns').upsert(initialCampaigns.map(mapAppCampaignToDb)),
+          supabase.from('inventory').upsert(initialInventory.map(mapAppInventoryToDb)),
+          supabase.from('packages').upsert(initialPackages.map(mapAppPackageToDb)),
+          supabase.from('donors').upsert(initialDonors.map(d => {
+            const { status, ...rest } = mapAppDonorToDb(d);
+            return rest;
+          })),
+          supabase.from('beneficiaries').upsert(initialBeneficiaries.map(mapAppBeneficiaryToDb)),
+          supabase.from('expenses').upsert(initialExpenses.map(mapAppExpenseToDb))
+        ]);
+      } catch (err) {
+        console.error('Cloud reset sync error:', err);
+      }
+    }
 
     addToast('Sample Ramadan Iftar data has been reloaded!', 'success');
   };
 
-  const clearAllData = () => {
+  const clearAllData = async () => {
     setCampaigns([initialCampaigns[0]]);
     setDonors([]);
     setBeneficiaries([]);
@@ -1864,18 +1964,41 @@ export const CharityProvider = ({ children }) => {
     setExpenses([]);
     setSelectedCampaign('all');
 
-    // Retain logged-in session, staff accounts, and org settings
+    // Retain logged-in session, staff accounts, org settings, and cloud config
     const activeUser = localStorage.getItem('ekmutho_active_user');
     const savedStaff = localStorage.getItem('ekmutho_staff');
     const savedOrg = localStorage.getItem('ekmutho_org_settings');
     const remEmail = localStorage.getItem('ekmutho_remembered_email');
     const remPref = localStorage.getItem('ekmutho_remember_me');
+    const sbUrl = localStorage.getItem('ekmutho_supabase_url');
+    const sbKey = localStorage.getItem('ekmutho_supabase_anon_key');
+    const sbDisc = localStorage.getItem('ekmutho_supabase_disconnected');
     localStorage.clear();
     if (activeUser) localStorage.setItem('ekmutho_active_user', activeUser);
     if (savedStaff) localStorage.setItem('ekmutho_staff', savedStaff);
     if (savedOrg) localStorage.setItem('ekmutho_org_settings', savedOrg);
     if (remEmail) localStorage.setItem('ekmutho_remembered_email', remEmail);
     if (remPref) localStorage.setItem('ekmutho_remember_me', remPref);
+    if (sbUrl) localStorage.setItem('ekmutho_supabase_url', sbUrl);
+    if (sbKey) localStorage.setItem('ekmutho_supabase_anon_key', sbKey);
+    if (sbDisc) localStorage.setItem('ekmutho_supabase_disconnected', sbDisc);
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        await Promise.all([
+          supabase.from('campaigns').delete().neq('id', '__none__'),
+          supabase.from('donors').delete().neq('id', '__none__'),
+          supabase.from('beneficiaries').delete().neq('id', '__none__'),
+          supabase.from('inventory').delete().neq('id', '__none__'),
+          supabase.from('packages').delete().neq('id', '__none__'),
+          supabase.from('expenses').delete().neq('id', '__none__')
+        ]);
+        await supabase.from('campaigns').upsert([mapAppCampaignToDb(initialCampaigns[0])]);
+      } catch (err) {
+        console.error('Cloud clear sync error:', err);
+      }
+    }
 
     addToast('All relief and distribution records cleared.', 'info');
   };

@@ -1,5 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
+// Shared default public credentials (anon public key) so all devices & phones sync automatically
+const DEFAULT_SUPABASE_URL = 'https://cvbbwrjoaodtaorehbeg.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_1wHOxWmLOl7rRmpPjou5JA_W5NFqOSl';
+
 // Clean and sanitize Supabase URL (strips /rest/v1/, /auth/v1/, trailing slashes to isolate the project origin)
 export const cleanSupabaseUrl = (inputUrl) => {
   if (!inputUrl) return '';
@@ -20,17 +24,21 @@ export const cleanSupabaseUrl = (inputUrl) => {
   }
 };
 
-// Retrieve credentials from Vite env or local storage
+// Retrieve credentials from local storage, Vite env, or shared project defaults
 export const getSupabaseCredentials = () => {
+  if (localStorage.getItem('ekmutho_supabase_disconnected') === 'true') {
+    return { url: '', key: '' };
+  }
+
   const envUrl = import.meta.env.VITE_SUPABASE_URL;
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
   const localUrl = localStorage.getItem('ekmutho_supabase_url');
   const localKey = localStorage.getItem('ekmutho_supabase_anon_key');
 
-  const rawUrl = (localUrl && localUrl.trim()) || (envUrl && envUrl.trim()) || '';
+  const rawUrl = (localUrl && localUrl.trim()) || (envUrl && envUrl.trim()) || DEFAULT_SUPABASE_URL;
   const url = cleanSupabaseUrl(rawUrl);
-  const key = (localKey && localKey.trim()) || (envKey && envKey.trim()) || '';
+  const key = (localKey && localKey.trim()) || (envKey && envKey.trim()) || DEFAULT_SUPABASE_ANON_KEY;
 
   return { url, key };
 };
@@ -73,6 +81,7 @@ export const isSupabaseConfigured = () => {
 };
 
 export const saveSupabaseConfig = (url, key) => {
+  localStorage.removeItem('ekmutho_supabase_disconnected');
   const cleanedUrl = cleanSupabaseUrl(url);
   if (cleanedUrl) localStorage.setItem('ekmutho_supabase_url', cleanedUrl);
   if (key) localStorage.setItem('ekmutho_supabase_anon_key', key.trim());
@@ -81,6 +90,7 @@ export const saveSupabaseConfig = (url, key) => {
 };
 
 export const clearSupabaseConfig = () => {
+  localStorage.setItem('ekmutho_supabase_disconnected', 'true');
   localStorage.removeItem('ekmutho_supabase_url');
   localStorage.removeItem('ekmutho_supabase_anon_key');
   clientInstance = null;
