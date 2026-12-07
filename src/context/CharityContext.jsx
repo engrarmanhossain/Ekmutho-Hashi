@@ -362,17 +362,34 @@ export const CharityProvider = ({ children }) => {
     avatar_url: s.avatarUrl || null
   });
 
-  const mapDbOrgSettings = (r) => ({
-    name: r.name || initialOrgSettings.name,
-    banglaName: r.bangla_name || initialOrgSettings.banglaName,
-    slogan: r.slogan || initialOrgSettings.slogan,
-    logoUrl: r.logo_url || initialOrgSettings.logoUrl,
-    president: r.president || initialOrgSettings.president,
-    treasurer: r.treasurer || initialOrgSettings.treasurer,
-    contactPhone: r.contact_phone || initialOrgSettings.contactPhone,
-    contactEmail: r.contact_email || initialOrgSettings.contactEmail,
-    officeAddress: r.office_address || initialOrgSettings.officeAddress
-  });
+  const mapDbOrgSettings = (r) => {
+    let extra = {};
+    if (r.treasurer && typeof r.treasurer === 'string' && r.treasurer.trim().startsWith('{')) {
+      try {
+        extra = JSON.parse(r.treasurer);
+      } catch (e) {
+        extra = {};
+      }
+    }
+
+    return {
+      name: r.name || initialOrgSettings.name,
+      banglaName: r.bangla_name || initialOrgSettings.banglaName,
+      slogan: r.slogan || initialOrgSettings.slogan,
+      logoUrl: r.logo_url || initialOrgSettings.logoUrl,
+      president: r.president || initialOrgSettings.president,
+      phone: r.contact_phone || initialOrgSettings.phone,
+      email: r.contact_email || initialOrgSettings.email,
+      address: r.office_address || initialOrgSettings.address,
+      regNumber: r.reg_number || extra.regNumber || initialOrgSettings.regNumber,
+      designation: r.designation || extra.designation || initialOrgSettings.designation,
+      establishedYear: r.established_year || extra.establishedYear || initialOrgSettings.establishedYear,
+      bkashNumber: r.bkash_number || extra.bkashNumber || initialOrgSettings.bkashNumber,
+      nagadNumber: r.nagad_number || extra.nagadNumber || initialOrgSettings.nagadNumber,
+      rocketNumber: r.rocket_number || extra.rocketNumber || initialOrgSettings.rocketNumber,
+      bankDetails: r.bank_details || extra.bankDetails || initialOrgSettings.bankDetails
+    };
+  };
 
   const mapAppOrgSettingsToDb = (o) => ({
     id: 'default',
@@ -381,10 +398,18 @@ export const CharityProvider = ({ children }) => {
     slogan: o.slogan || null,
     logo_url: o.logoUrl || null,
     president: o.president || null,
-    treasurer: o.treasurer || null,
-    contact_phone: o.contactPhone || null,
-    contact_email: o.contactEmail || null,
-    office_address: o.officeAddress || null,
+    treasurer: JSON.stringify({
+      regNumber: o.regNumber || '',
+      designation: o.designation || '',
+      establishedYear: o.establishedYear || '',
+      bkashNumber: o.bkashNumber || '',
+      nagadNumber: o.nagadNumber || '',
+      rocketNumber: o.rocketNumber || '',
+      bankDetails: o.bankDetails || ''
+    }),
+    contact_phone: o.phone || o.contactPhone || null,
+    contact_email: o.email || o.contactEmail || null,
+    office_address: o.address || o.officeAddress || null,
     updated_at: new Date().toISOString()
   });
 
